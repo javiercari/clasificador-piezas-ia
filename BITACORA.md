@@ -396,3 +396,18 @@ En lugar de separar por las tres etiquetas de tamaño definidas por nosotros, K-
 3. **Resultado principal: ¿cuántas piezas raras quedaron marcadas como ruido (`-1`)?**
    * Se generaron 4 piezas anómalas simuladas (`datos/anomalias.csv`) a partir de los parámetros físicos reales de nuestro sensor (línea base y ruido de fondo) y se integraron en `datos/features.csv`. Al evaluar el conjunto completo (34 ventanas normales + 4 anómalas), **4 de 4 piezas raras (100%)** quedaron etiquetadas como ruido (`-1`).
    * **Conclusión:** Esto demuestra que DBSCAN funciona como detector no supervisado de anomalías sin haber sido entrenado con ejemplos raros previos, ya que sus características físicas (`duracion`, `energia`, `rango`, `minimo`) caen en zonas vacías fuera de la densidad normal.
+
+   ## Semana 12
+   ### Antes de la clase
+   #### Bloque 1
+
+
+1. **¿Por qué obligar a la red a pasar por un cuello de botella es lo que hace que el truco funcione?**
+   * Si la red tuviera el mismo número de neuronas en todas sus capas, aprendería simplemente a copiar los números de entrada hacia la salida ($f(x) = x$), reconstruyendo igual de bien tanto una pieza normal como una rara. Al obligar a que nuestras 7 características (`media`, `desv`, `minimo`, `maximo`, `rango`, `energia`, `duracion`) pasen por un cuello de botella estrecho (por ejemplo, de 2 neuronas), el codificador no puede memorizar los datos crudos: tiene que descubrir las relaciones físicas esenciales que describen a las piezas normales para que el decodificador pueda reconstruirlas.
+
+2. **¿Por qué el autoencoder se entrena solo con piezas normales? ¿Qué pasaría si le metieras también las anómalas?**
+   * Se entrena únicamente con piezas normales (`chica`, `mediana`, `grande`) porque el objetivo es que la red se vuelva experta exclusivamente en la geometría de lo normal y mantenga un error de reconstrucción bajo solo para esas tres clases.
+   * **Si incluyéramos anomalías en el entrenamiento:** El autoencoder también aprendería a comprimir y reconstruir esas piezas raras con poco error; al operar en la banda transportadora, su error caería por debajo del umbral y el sistema las dejaría pasar como si fueran piezas válidas.
+
+3. **Ejemplo concreto de nuestro dominio que el clasificador supervisado de la Semana 7 no podría manejar:**
+   * Si sobre la banda transportadora pasan **dos piezas pegadas**, **una pieza rota/hueca** (que genera un doble escalón con `desv` y `rango` extremos) o **la mano del operador / una herramienta**, el clasificador supervisado de la Semana 7 solo tiene tres salidas posibles (`chica`, `mediana`, `grande`). No tiene forma de responder *"esto no es ninguna de las tres piezas"* y las etiquetaría a la fuerza en la clase más cercana (por ejemplo, reportando dos piezas pegadas o una caja larga como una pieza `grande`), mientras que el autoencoder disparará un error de reconstrucción alto por encima del umbral.
