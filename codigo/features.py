@@ -1,119 +1,88 @@
-# features.py - Extracción de características temporales y espectrales (Semana 6 Bloque 2)
-
-import pandas as pd
-import numpy as np
-import matplotlib.pyplot as plt
+# features.py - incorpora las ventanas de datos/anomalias.csv dentro de datos/features.csv
 import os
 
-# ==================================================
-# 1. RUTAS Y CONFIGURACIÓN
-# ==================================================
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+
+import numpy as np
+import pandas as pd
+
 carpeta_codigo = os.path.dirname(os.path.abspath(__file__))
 carpeta_proyecto = os.path.dirname(carpeta_codigo)
+ruta_features = os.path.join(carpeta_proyecto, 'datos', 'features.csv')
+ruta_anomalias = os.path.join(carpeta_proyecto, 'datos', 'anomalias.csv')
 
-carpeta_datos = os.path.join(carpeta_proyecto, 'datos')
-carpeta_figuras = os.path.join(carpeta_proyecto, 'figuras')
 
-ruta_entrada = os.path.join(carpeta_datos, 'datos_limpios.csv')
-ruta_salida = os.path.join(carpeta_datos, 'features.csv')
-ruta_figura_espectro = os.path.join(carpeta_figuras, 'espectro.png')
-ruta_figura_disp_esp = os.path.join(carpeta_figuras, 'features_espectro.png')
+def limpiar_y_centrar(df):
+    """Centra la senal del sensor respecto a su linea base de fondo."""
+    if 'valor_corregido' in df.columns:
+        return pd.to_numeric(df['valor_corregido'], errors='coerce').interpolate().bfill().ffill().to_numpy(dtype=float)
 
-os.makedirs(carpeta_datos, exist_ok=True)
-os.makedirs(carpeta_figuras, exist_ok=True)
+    col_dist = 'distancia' if 'distancia' in df.columns else [
+        c for c in df.select_dtypes(include=[np.number]).columns if 'tiempo' not in c.lower()
+    ][-1]
+    dist = pd.to_numeric(df[col_dist], errors='coerce')
+    dist = dist.where((dist >= 1.0) & (dist <= 100.0)).interpolate().bfill().ffill()
+    linea_base = float(np.percentile(dist, 85))
+    return (dist - linea_base).to_numpy(dtype=float)
 
-if not os.path.exists(ruta_entrada):
-    print(f"No se encontró {ruta_entrada}. Ejecuta primero limpiar.py.")
-    exit()
 
-datos = pd.read_csv(ruta_entrada)
-
-FS = 100.0   # Frecuencia de muestreo (100 Hz)
-UMBRAL = 0.5 # Umbral en cm para detectar paso de objeto
-
-filas = []
-
-plt.figure(figsize=(10, 5))
-
-for ventana, g in datos.groupby('ventana'):
-    x = g['valor_corregido'].values
-    etiqueta = g['etiqueta'].iloc[0]
-
-    # --- CARACTERÍSTICAS EN EL TIEMPO ---
-    media = x.mean()
-    desv = x.std()
-    val_min = x.min()
-    val_max = x.max()
-    rango = val_max - val_min
-    energia_tiempo = np.sum(x**2)
-    duracion = np.sum(np.abs(x) > UMBRAL)
-
-    # --- CARACTERÍSTICAS EN FRECUENCIA (FFT) ---
-    espectro = np.abs(np.fft.rfft(x))[1:]  # Se elimina la componente DC (0 Hz)
-    frecuencias = np.fft.rfftfreq(len(x), 1/FS)[1:]
-
-    f_dominante = frecuencias[np.argmax(espectro)]
-    centroide = np.sum(frecuencias * espectro) / np.sum(espectro)
-    
-    # TODO 1: Energía espectral total
-    e_espectral = np.sum(espectro**2)
-    
-    # TODO 2: Energía por bandas (Baja: 0-10 Hz, Alta: 10-50 Hz)
-    banda_baja = np.sum(espectro[(frecuencias >= 0) & (frecuencias < 10)]**2)
-    banda_alta = np.sum(espectro[(frecuencias >= 10) & (frecuencias <= 50)]**2)
-
-    # Graficar espectro de la ventana
-    plt.plot(frecuencias, espectro, label=f'Ventana {ventana} ({etiqueta})')
-
-    fila = {
-        'ventana': ventana,
-        'media': media,
-        'desv': desv,
-        'minimo': val_min,
-        'maximo': val_max,
-        'rango': rango,
-        'energia': energia_tiempo,
-        'duracion': duracion,
-        'f_dominante': f_dominante,
-        'centroide': centroide,
-        'e_espectral': e_espectral,
-        'banda_baja': banda_baja,
-        'banda_alta': banda_alta,
-        'etiqueta': etiqueta
+def calcular_7_features(seg, etiqueta='anomalia'):
+    """Calcula exactamente las mismas 7 caracteristicas que el dataset normal."""
+    return {
+        'media': round(float(np.mean(seg)), 4),
+        'desv': round(float(np.std(seg)), 4),
+        'minimo': round(float(np.min(seg)), 4),
+        'maximo': round(float(np.max(seg)), 4),
+        'rango': round(float(np.max(seg) - np.min(seg)), 4),
+        'energia': round(float(np.sum(seg ** 2)), 4),
+        'duracion': int(len(seg)),
+        'etiqueta': str(etiqueta)
     }
-    filas.append(fila)
 
-plt.xlabel('Frecuencia (Hz)')
-plt.ylabel('Magnitud del Espectro')
-plt.title('Espectro de Frecuencia (FFT) por Ventana de Evento')
-plt.legend()
-plt.grid(True)
-plt.savefig(ruta_figura_espectro, dpi=300, bbox_inches='tight')
-plt.close()
 
-features_full = pd.DataFrame(filas)
+def extraer_anomalias(df, umbral=-1.0, min_muestras=10):
+    """Extrae las ventanas de obstruccion de anomalias.csv y calcula sus 7 features."""
+    senal = limpiar_y_centrar(df)
+    activa = senal < umbral
+    filas = []
+    inicio = None
 
-# Graficar dispersión para verificar separabilidad
-plt.figure(figsize=(7, 5))
-for etiqueta, g in features_full.groupby('etiqueta'):
-    plt.scatter(g['duracion'], g['f_dominante'], label=etiqueta, s=120)
-plt.xlabel('Duración (Tiempo)')
-plt.ylabel('Frecuencia Dominante (Hz)')
-plt.title('Separación de Clases: Duración vs Frecuencia Dominante')
-plt.legend()
-plt.grid(True)
-plt.savefig(ruta_figura_disp_esp, dpi=300, bbox_inches='tight')
-plt.close()
+    for i, val in enumerate(activa):
+        if val and inicio is None:
+            inicio = i
+        elif not val and inicio is not None:
+            if (i - inicio) >= min_muestras:
+                filas.append(calcular_7_features(senal[inicio:i], 'anomalia'))
+            inicio = None
 
-# DECISIÓN: Las características espectrales no discriminan bien eventos de paso de piezas,
-# por lo que guardamos en features.csv únicamente las características temporales útiles.
-features_final = features_full[['ventana', 'media', 'desv', 'minimo', 'maximo', 'rango', 'energia', 'duracion', 'etiqueta']]
-features_final.to_csv(ruta_salida, index=False)
+    if inicio is not None and (len(senal) - inicio) >= min_muestras:
+        filas.append(calcular_7_features(senal[inicio:], 'anomalia'))
 
-print("======================================")
-print("     FEATURES CALCULADAS Y GUARDADAS")
-print("======================================")
-print(features_full[['ventana', 'rango', 'duracion', 'f_dominante', 'centroide', 'etiqueta']])
-print(f"\nEspectro guardado en: {ruta_figura_espectro}")
-print(f"Dispersión guardada en: {ruta_figura_disp_esp}")
-print(f"features.csv actualizado en: {ruta_salida}")
+    return pd.DataFrame(filas)
+
+
+# 1. Cargar las ventanas normales existentes de datos/features.csv (sin duplicar anomalias previas)
+df_actual = pd.read_csv(ruta_features)
+es_anom_previa = df_actual['etiqueta'].astype(str).str.lower().isin(['anomalia', 'rara'])
+features_norm = df_actual[~es_anom_previa].drop(columns=['ventana'], errors='ignore').reset_index(drop=True)
+print(f"Ventanas normales conservadas en features.csv: {len(features_norm)}")
+
+# 2. Extraer features de datos/anomalias.csv y pegarlas debajo
+if os.path.exists(ruta_anomalias):
+    df_anom = pd.read_csv(ruta_anomalias)
+    features_anom = extraer_anomalias(df_anom)
+    print(f"Ventanas anomalas extraidas de anomalias.csv: {len(features_anom)}")
+    features_total = pd.concat([features_norm, features_anom], ignore_index=True)
+else:
+    raise FileNotFoundError(f"No se encontro {ruta_anomalias}. Ejecuta primero python codigo/simular_anomalias.py")
+
+# 3. Reindexar columna 'ventana' (0 a N-1) y guardar en datos/features.csv
+features_total.insert(0, 'ventana', range(len(features_total)))
+features_total.to_csv(ruta_features, index=False)
+
+print(f"\nArchivo actualizado exitosamente: {ruta_features}")
+print(features_total['etiqueta'].value_counts())
+print("\nUltimas 6 filas de datos/features.csv:")
+print(features_total.tail(6)[['ventana', 'duracion', 'minimo', 'energia', 'etiqueta']])

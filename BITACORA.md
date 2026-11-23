@@ -370,3 +370,29 @@ Qué dice de nuestro problema: Que en nuestro dataset real de 34 ventanas, las f
 2. Si no las encontró: ¿qué crees que separó en su lugar?
 
 En lugar de separar por las tres etiquetas de tamaño definidas por nosotros, K-Means dividió los datos en dos regímenes de intensidad de señal (pulsos de baja energía/corta duración en el Grupo 0 frente a pulsos de alta energía/larga duración en el Grupo 1, influenciados tanto por el tamaño como por la velocidad de paso en la banda) y usó el tercer centroide para aislar una ventana anómala extrema.
+
+
+### Antes de la clase
+#### Bloque 2
+
+
+1. **Tabla de exploración de `eps` contra grupos y ruido, y valor elegido (`min_samples = 4`):**
+
+   | `eps` | Grupos encontrados | Puntos de ruido (`-1`) |
+   | :---: | :---: | :---: |
+   | `0.50` | `0` | `34` |
+   | `0.80` | `1` | `27` |
+   | `1.00` | `3` | `14` |
+   | `1.20` | `2` | `7` |
+   | `1.50` | `1` | `3` |
+   | `1.80` | `1` | `2` |
+
+   * **Valor elegido:** `eps = 1.20`. Con radios menores (`0.50`–`0.80`) entre el 79.4% y el 100% de las 34 ventanas normales quedaban clasificadas como ruido; con `1.00` aparecían 3 grupos pero seguía habiendo 14 puntos de ruido (41.2%); y a partir de `1.50` todos los datos se fusionaban en un solo clúster gigante. Con `eps = 1.20` se logra el mejor equilibrio: 27 ventanas normales (79.4%) agrupadas en zonas densas y 7 muestras extremas (20.6%) aisladas como ruido.
+
+2. **¿Cuántos grupos encontró DBSCAN sin indicárselo y si coincide con las tres clases?**
+   * Con `eps = 1.20`, DBSCAN encontró **2 grupos** de forma automática sin indicarle un número previo de clústeres.
+   * **Comparación con nuestras tres clases (`chica`, `mediana`, `grande`):** No coincide exactamente con las 3 clases etiquetadas porque en el espacio estandarizado de 7 características las piezas `mediana` forman un puente continuo entre `chica` y `grande` (el mismo fenómeno observado en K-Means), por lo que DBSCAN une las zonas densas adyacentes en 2 regiones principales y deja las muestras de transición o extremas como ruido (`-1`).
+
+3. **Resultado principal: ¿cuántas piezas raras quedaron marcadas como ruido (`-1`)?**
+   * Se generaron 4 piezas anómalas simuladas (`datos/anomalias.csv`) a partir de los parámetros físicos reales de nuestro sensor (línea base y ruido de fondo) y se integraron en `datos/features.csv`. Al evaluar el conjunto completo (34 ventanas normales + 4 anómalas), **4 de 4 piezas raras (100%)** quedaron etiquetadas como ruido (`-1`).
+   * **Conclusión:** Esto demuestra que DBSCAN funciona como detector no supervisado de anomalías sin haber sido entrenado con ejemplos raros previos, ya que sus características físicas (`duracion`, `energia`, `rango`, `minimo`) caen en zonas vacías fuera de la densidad normal.
