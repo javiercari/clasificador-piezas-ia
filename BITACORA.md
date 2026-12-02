@@ -411,3 +411,17 @@ En lugar de separar por las tres etiquetas de tamaño definidas por nosotros, K-
 
 3. **Ejemplo concreto de nuestro dominio que el clasificador supervisado de la Semana 7 no podría manejar:**
    * Si sobre la banda transportadora pasan **dos piezas pegadas**, **una pieza rota/hueca** (que genera un doble escalón con `desv` y `rango` extremos) o **la mano del operador / una herramienta**, el clasificador supervisado de la Semana 7 solo tiene tres salidas posibles (`chica`, `mediana`, `grande`). No tiene forma de responder *"esto no es ninguna de las tres piezas"* y las etiquetaría a la fuerza en la clase más cercana (por ejemplo, reportando dos piezas pegadas o una caja larga como una pieza `grande`), mientras que el autoencoder disparará un error de reconstrucción alto por encima del umbral.
+
+
+### Antes de la clase
+#### Bloque 2
+
+1. **Umbral y justificación del percentil elegido en función de nuestro proceso:**
+   * Se calculó el umbral usando el **percentil 95** del error de reconstrucción sobre el conjunto de validación normal (lo que da un umbral de `1.0870` en la corrida de prueba, aceptando hasta un ~5% de falsas alarmas teóricas).
+   * **Justificación en nuestro proceso:** En una banda transportadora con sensor de distancia, dejar pasar una pieza anómala (como un objeto fuera de medida, pegado o defectuoso) puede afectar el control o ensamblaje posterior, mientras que una falsa alarma en una ventana normal solo requiere revisar o reencaminar esa pieza. El percentil 95 ofrece un punto medio práctico; si el paro de línea por falsa alarma resultara muy costoso, convendría subir al percentil 99.
+
+2. **Cuántas piezas raras detectó y comparación con DBSCAN de la semana pasada:**
+   * El autoencoder detectó **4 de 4** piezas anómalas por encima del umbral (con errores de reconstrucción mucho más altos que las normales), igualando el **4 de 4** que marcó DBSCAN como ruido (`-1`) la semana pasada.
+   * **Diferencia práctica:** DBSCAN evalúa la densidad del conjunto completo con sus vecinos (dependiendo de `eps` y `min_samples`), mientras que el autoencoder evalúa cada pieza de forma individual mediante un único número (su error de reconstrucción) una vez entrenado.
+
+   
