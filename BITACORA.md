@@ -425,3 +425,14 @@ En lugar de separar por las tres etiquetas de tamaño definidas por nosotros, K-
    * **Diferencia práctica:** DBSCAN evalúa la densidad del conjunto completo con sus vecinos (dependiendo de `eps` y `min_samples`), mientras que el autoencoder evalúa cada pieza de forma individual mediante un único número (su error de reconstrucción) una vez entrenado.
 
    
+## Semana 13
+### Avance del proyecto 
+
+
+1. **Qué se simuló o capturó en `datos/anomalias.csv`:**
+   * Se generaron 4 eventos anómalos (`anomalia`) en `datos/anomalias.csv` a partir de la línea base y el ruido del sensor `HC-SR04`, cubriendo casos fuera del catálogo normal (`chica`, `mediana`, `grande`): mayor profundidad/cercanía, duración excesiva, obstrucción muy corta y perfil irregular de doble escalón.
+
+2. **Cómo funciona el detector antes del clasificador y la reacción de rechazo:**
+   * En `codigo/control.py`, cada ventana pasa primero por `detector.pkl` (autoencoder entrenado solo con piezas normales). Si su error de reconstrucción (`MSE`) supera el umbral del **percentil 95**, el sistema marca **rechazo** y envía el comando `'R'` a `codigo/control/control.ino` sin etiquetarla como `chica`, `mediana` o `grande`.
+   * Solo cuando el error está por debajo del umbral se invoca `modelo.pkl` (`k-NN`) para clasificar y enviar `'C'`, `'M'` o `'G'`.
+   * En `codigo/control/control.ino`, recibir `'R'` ejecuta una rutina de rechazo distinta a las clases normales.
